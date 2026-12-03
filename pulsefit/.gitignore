@@ -1,0 +1,8 @@
+git config --global user.name "Sofia Shafiq"
+git config --global user.email "sofia.shafiq@riphahfsd.edu.pk"
+git init
+git add .
+git commit -m "Initial commit"
+git branch -M main
+git remote add origin https://github.com/sofiashafiq-del/pulsefit.git
+git push -u origin main

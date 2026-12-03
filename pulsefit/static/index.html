@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PulseFit: My Members</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #fff; --text: #1b1f27; --muted: #667085; --line: #e4e7ec;
+    --high: #d92d20; --high-bg: #fee4e2; --med: #b54708; --med-bg: #fef0c7;
+    --low: #067647; --low-bg: #d1fadf; --new: #175cd3; --new-bg: #d1e9ff; --accent: #1b1f27;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #101318; --card: #1a1e26; --text: #eef0f4; --muted: #98a2b3; --line: #2a303b;
+      --high: #fda29b; --high-bg: #55160c; --med: #fec84b; --med-bg: #4e3504;
+      --low: #75e0a7; --low-bg: #053321; --new: #84caff; --new-bg: #0b2f55; --accent: #eef0f4; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { position: sticky; top: 0; background: var(--card); border-bottom: 1px solid var(--line);
+           padding: 12px 16px; display: flex; align-items: center; gap: 12px; z-index: 5; }
+  header h1 { font-size: 18px; margin: 0; flex: 1; }
+  main { max-width: 640px; margin: 0 auto; padding: 12px 16px 48px; }
+  button, select { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line);
+                   border-radius: 10px; padding: 8px 12px; min-height: 40px; }
+  button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 12px; }
+  .chip { white-space: nowrap; border-radius: 999px; padding: 6px 14px; min-height: 36px; }
+  .chip.on { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+          padding: 14px; margin-bottom: 10px; }
+  a.row { display: block; text-decoration: none; color: inherit; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .name { font-weight: 600; }
+  .sub { color: var(--muted); font-size: 14px; margin-top: 2px; }
+  .reason { margin-top: 6px; font-size: 14px; }
+  .badge { font-size: 13px; font-weight: 700; border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+  .High { color: var(--high); background: var(--high-bg); }
+  .Medium { color: var(--med); background: var(--med-bg); }
+  .Low { color: var(--low); background: var(--low-bg); }
+  .New, .Unscored { color: var(--new); background: var(--new-bg); }
+  h2 { font-size: 15px; margin: 18px 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  ul.reasons { margin: 0; padding-left: 20px; }
+  ul.reasons li { margin: 4px 0; }
+  .action { border-left: 4px solid var(--accent); }
+  .bars { display: flex; align-items: flex-end; gap: 4px; height: 110px; }
+  .bar { flex: 1; background: var(--accent); border-radius: 4px 4px 0 0; min-height: 2px; opacity: .85; position: relative; }
+  .bar.recent { opacity: 1; background: var(--high); }
+  .bar span { position: absolute; top: -18px; left: 0; right: 0; text-align: center; font-size: 11px; color: var(--muted); }
+  .axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .tag { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px;
+         margin: 2px 4px 2px 0; font-size: 14px; }
+  .tag.lost { color: var(--high); border-color: var(--high); text-decoration: line-through; }
+  .muted { color: var(--muted); }
+  .center { text-align: center; padding: 24px 0; }
+</style>
+</head>
+<body>
+<header>
+  <button id="back" hidden aria-label="Back">&larr;</button>
+  <h1 id="title">My Members</h1>
+  <select id="who" aria-label="Sign in as"></select>
+</header>
+<main id="app"></main>
+
+<script>
+// --- tiny state: which token (= who is signed in). Demo only: no login screen by design. ---
+const MANAGER = "manager-demo-token";
+let token = null;
+try { token = localStorage.getItem("pf_token"); } catch (e) {}
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { ...opts, headers: { Authorization: "Bearer " + token } });
+  if (!res.ok) throw new Error(res.status);
+  return res.json();
+}
+
+async function setupPicker() {
+  const coaches = await (await fetch("/api/demo/coaches")).json();
+  const sel = $("who");
+  sel.innerHTML = coaches.map(c => `<option value="${esc(c.token)}">${esc(c.name)}</option>`).join("")
+                + `<option value="${MANAGER}">Manager (all members)</option>`;
+  if (!token || ![...sel.options].some(o => o.value === token)) token = sel.options[0].value;
+  sel.value = token;
+  sel.onchange = () => { token = sel.value; try { localStorage.setItem("pf_token", token); } catch (e) {} location.hash = "#/"; route(); };
+}
+
+let filter = "All";
+
+async function showList() {
+  $("back").hidden = true; $("title").textContent = "My Members";
+  $("app").innerHTML = '<p class="center muted">Loading…</p>';
+  let rows;
+  try { rows = await api("/api/members"); } catch (e) { $("app").innerHTML = '<p class="center">Could not load members.</p>'; return; }
+  const count = (l) => rows.filter(r => r.level === l).length;
+  const chips = ["All", "High", "Medium", "Low", "New"];
+  const shown = filter === "All" ? rows : rows.filter(r => r.level === filter);
+  $("title").textContent = `My Members (${rows.length})`;
+  const manager = token === MANAGER;
+  $("app").innerHTML =
+    `<div class="chips">${chips.map(c =>
+      `<button class="chip ${filter === c ? "on" : ""}" data-f="${c}">${c}${c === "All" ? "" : " " + count(c)}</button>`).join("")}</div>` +
+    (manager ? '<p><button id="recalc" class="primary">Recalculate now</button> <span id="rmsg" class="muted"></span></p>' : "") +
+    (shown.map(r => `
+      <a class="card row" href="#/member/${r.id}">
+        <div class="top"><span class="name">${esc(r.name)}</span>
+          <span class="badge ${esc(r.level)}">${esc(r.level)}${r.score !== null ? " " + r.score : ""}</span></div>
+        <div class="sub">${esc(r.plan)} · ${esc(r.gym)}${r.upgrade_candidate ? " · upgrade candidate" : ""}</div>
+        ${r.reason_text ? `<div class="reason">${esc(r.reason_text)}</div>` : ""}
+      </a>`).join("") || '<p class="center muted">Nobody here.</p>');
+  document.querySelectorAll(".chip").forEach(b => b.onclick = () => { filter = b.dataset.f; showList(); });
+  if (manager) $("recalc").onclick = async () => {
+    $("rmsg").textContent = "Working…";
+    const r = await api("/api/recalculate", { method: "POST" });
+    $("rmsg").textContent = `Done: ${r.recalculated} members.`;
+    setTimeout(showList, 600);
+  };
+}
+
+async function showMember(id) {
+  $("back").hidden = false; $("title").textContent = "Member";
+  $("app").innerHTML = '<p class="center muted">Loading…</p>';
+  let m;
+  try { m = await api("/api/members/" + id); } catch (e) { $("app").innerHTML = '<p class="center">Member not found.</p>'; return; }
+  const w = m.metrics.weekly_visits || [];
+  const max = Math.max(1, ...w);
+  const before = m.metrics.classes_before || [], now = m.metrics.classes_now || [];
+  const lost = before.filter(c => !now.includes(c));
+  const bars = w.map((v, i) => `<div class="bar ${i >= w.length - 4 ? "recent" : ""}" style="height:${Math.max(2, v / max * 85)}px"><span>${v}</span></div>`).join("");
+  const reasons = m.reasons.filter(r => r.points > 0 || ["new_no_visit", "upgrade"].includes(r.signal));
+  $("title").textContent = m.name;
+  $("app").innerHTML = `
+    <div class="card">
+      <div class="top"><span class="name">${esc(m.name)}</span>
+        <span class="badge ${esc(m.level)}">${esc(m.level)}${m.score !== null ? " " + m.score : ""}</span></div>
+      <div class="sub">${esc(m.plan)} · ${esc(m.gym)} · member since ${esc(m.joined_on)}</div>
+    </div>
+    <h2>Why</h2>
+    <div class="card">${reasons.length ? `<ul class="reasons">${reasons.map(r => `<li>${esc(r.text)}</li>`).join("")}</ul>`
+                                       : '<span class="muted">No warning signs.</span>'}</div>
+    <h2>Suggested next action</h2>
+    <div class="card action">${esc(m.suggested_action)}</div>
+    <h2>Visits per week (last 12 weeks)</h2>
+    <div class="card"><div class="bars" style="padding-top:18px">${bars}</div>
+      <div class="axis"><span>12 weeks ago</span><span>last 4 weeks (red)</span></div></div>
+    <h2>Classes</h2>
+    <div class="card">
+      <div class="muted">Before (earlier 8 weeks)</div>
+      <div>${before.length ? before.map(c => `<span class="tag ${lost.includes(c) ? "lost" : ""}">${esc(c)}</span>`).join("") : '<span class="muted">none</span>'}</div>
+      <div class="muted" style="margin-top:8px">Last 4 weeks</div>
+      <div>${now.length ? now.map(c => `<span class="tag">${esc(c)}</span>`).join("") : '<span class="muted">none</span>'}</div>
+    </div>
+    <p class="muted" style="font-size:13px">Last calculated ${esc(m.calculated_on || "never")}. Visits last 4 weeks: ${m.metrics.recent_visits ?? "-"}, usual: ${m.metrics.baseline_visits_per_4_weeks ?? "-"}.</p>`;
+}
+
+function route() {
+  const h = location.hash;
+  const m = h.match(/^#\/member\/(\d+)/);
+  m ? showMember(m[1]) : showList();
+}
+$("back").onclick = () => { location.hash = "#/"; };
+window.addEventListener("hashchange", route);
+setupPicker().then(route).catch(() => { $("app").innerHTML = '<p class="center">Run python seed.py first.</p>'; });
+</script>
+</body>
+</html>
